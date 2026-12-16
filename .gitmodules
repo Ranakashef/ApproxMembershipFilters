@@ -1,0 +1,3 @@
+[submodule "third_party/datasketches-cpp"]
+	path = third_party/datasketches-cpp
+	url = https://github.com/apache/datasketches-cpp.git

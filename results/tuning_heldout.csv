@@ -1,0 +1,9 @@
+dataset,n,family,config,build_ok,false_negatives,false_positives,fpr_percent,logical_bits_per_key,allocated_bits_per_key,build_seconds,negative_lookup_ns,positive_lookup_ns,selected
+real,100000,Bloom,bits_per_key=12.000000,1,0,352,0.352,12.0,12.0,0.0039852,51.465,0.002,1
+real,100000,Cuckoo,fp_bits=14;max_load=0.960000,1,0,50,0.05,14.58352,16.66688,0.0142957,30.75,0.001,1
+real,100000,Ribbon,r_bits=8;overhead=0.040000,1,0,396,0.396,8.40848,8.41728,0.058866999,97.166,0.001,1
+real,100000,Xor8,fixed_8_bit,1,0,365,0.365,9.8424,9.8424,0.0334739,20.998,0.001,1
+synthetic,100000,Bloom,bits_per_key=12.000000,1,0,282,0.282,12.0,12.0,0.0018356,20.677,0.001,1
+synthetic,100000,Cuckoo,fp_bits=14;max_load=0.960000,1,0,39,0.039,14.58352,16.66688,0.004163299,9.62,0.001,1
+synthetic,100000,Ribbon,r_bits=8;overhead=0.040000,1,0,383,0.383,8.49264,8.4992,0.028116399,32.5,0.001,1
+synthetic,100000,Xor8,fixed_8_bit,1,0,397,0.397,9.8424,9.8424,0.013287999,7.169,0.0,1

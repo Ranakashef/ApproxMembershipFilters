@@ -1,1 +1,19 @@
-test_filters
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Compiled executables
+/build/
+/test_filters
+/test_filters_synthetic
+/benchmark_datasketches
+/paired_benchmark
+/tuning_experiments
+/ablation_experiments
+
+# Temporary files
+*.o
+*.out
+*.tmp
