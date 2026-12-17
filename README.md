@@ -56,6 +56,77 @@ The experiments evaluate the following metrics:
 - Python packages: `pandas` and `matplotlib`.
 - Git with submodule support.
 
+## Running the Experiments
+
+### 1. Clone the Repository
+
+```bash
+git clone --recurse-submodules https://github.com/Ranakashef/ApproxMembershipFilters.git
+cd ApproxMembershipFilters
+```
+
+### 2. Install Requirements
+
+Make sure GCC, GNU Make, Python 3, and the required Python packages are installed.
+
+```bash
+sudo apt update
+sudo apt install build-essential g++ make python3 python3-pip python3-venv
+```
+
+Install the Python dependencies:
+
+```bash
+pip install pandas matplotlib scipy numpy
+```
+
+### 3. Run the Complete Pipeline
+
+To compile the C++ programs, run correctness tests, execute all experiments, perform statistical analysis, consolidate the results, and generate plots, use:
+
+```bash
+make run
+```
+
+This single command automatically performs the following steps:
+
+1. Compiles all C++ benchmark programs.
+2. Checks the Python scripts.
+3. Runs correctness tests.
+4. Executes the main benchmarks on synthetic and real-world datasets.
+5. Runs the Apache DataSketches Bloom baseline.
+6. Performs paired benchmarks.
+7. Runs parameter tuning experiments.
+8. Runs ablation experiments.
+9. Performs paired statistical tests with Holm correction.
+10. Consolidates the generated CSV files.
+11. Generates tables and plots.
+
+### 4. Generated Results
+
+All experimental outputs are saved in the `results/` directory.
+
+- `results/*.csv`: Raw and consolidated experimental results.
+- `results/tuning/`: Parameter tuning results.
+- `results/tables/`: Generated summary tables.
+- `results/plots/`: Generated plots and visualizations.
+- `results/environment.txt`: Experimental environment information.
+
+### 5. Run Individual Steps
+
+Individual pipeline stages can also be executed separately:
+
+```bash
+make all
+make test
+make experiments
+make statistics
+make consolidate
+make plots
+```
+
+**Note:** Running `make run` executes the complete experimental pipeline and may take several minutes depending on the hardware and dataset sizes.
+
 
 ## Reproducibility and Experimental Notes
 
