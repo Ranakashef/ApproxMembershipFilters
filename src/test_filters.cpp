@@ -252,6 +252,10 @@ static double measure_lookup(
     const std::vector<uint64_t>& keys,
     Contains contains
 ) {
+    if (keys.empty()) {
+        return 0.0;
+    }
+
     size_t hits = 0;
 
     const auto begin = Clock::now();
@@ -292,6 +296,18 @@ static bool benchmark_filter(
     std::ofstream& runs_csv,
     std::ofstream& summary_csv
 ) {
+    if (
+        data.positive.empty() ||
+        data.negative.empty() ||
+        repetitions <= 0
+    ) {
+        std::printf(
+            "Invalid benchmark input: empty dataset or invalid repetitions.\n"
+        );
+
+        return false;
+    }
+
     std::vector<double> build_times;
     std::vector<double> negative_times;
     std::vector<double> positive_times;
@@ -365,21 +381,18 @@ static bool benchmark_filter(
             }
         }
 
-        // Measure negative lookups and count false positives.
+        // Count false positives outside the timed lookup.
         size_t false_positives = 0;
 
-        const double negative_ns = measure_lookup(
-            data.negative,
-            [&](uint64_t key) {
-                const bool result = contains(key);
-
-                if (result) {
-                    ++false_positives;
-                }
-
-                return result;
+        for (uint64_t key : data.negative) {
+            if (contains(key)) {
+                ++false_positives;
             }
-        );
+        }
+
+        // Measure negative lookups without extra counting overhead.
+        const double negative_ns =
+            measure_lookup(data.negative, contains);
 
         // Measure positive lookups.
         const double positive_ns =
@@ -438,6 +451,12 @@ static bool benchmark_filter(
         return false;
     }
 
+    const bool all_runs_completed =
+        build_times.size() == static_cast<size_t>(repetitions);
+
+    const bool final_correctness =
+        all_correct && all_runs_completed;
+
     // Memory per key.
     const double logical_bpk =
         static_cast<double>(logical_bits())
@@ -465,7 +484,7 @@ static bool benchmark_filter(
         << logical_bpk << ","
         << allocated_bpk << ","
         << build_times.size() << ","
-        << (all_correct ? "PASSED" : "FAILED")
+        << (final_correctness ? "PASSED" : "FAILED")
         << "\n";
 
     summary_csv.flush();
@@ -498,11 +517,10 @@ static bool benchmark_filter(
 
     std::printf(
         "  Correctness:            %s\n",
-        all_correct ? "PASSED" : "FAILED"
+        final_correctness ? "PASSED" : "FAILED"
     );
 
-    return all_correct &&
-           build_times.size() == static_cast<size_t>(repetitions);
+    return final_correctness;
 }
 
 // ------------------------------------------------------------

@@ -1,13 +1,16 @@
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <random>
@@ -37,9 +40,38 @@ struct Dataset {
 };
 
 // ------------------------------------------------------------
+// Argument parsing
+
+static size_t parse_size(const char* text) {
+    if (text == nullptr || text[0] == '\0' || text[0] == '-') {
+        throw std::runtime_error("Invalid number of keys.");
+    }
+
+    errno = 0;
+    char* end = nullptr;
+
+    unsigned long long value = std::strtoull(text, &end, 10);
+
+    if (errno == ERANGE ||
+        end == text ||
+        *end != '\0' ||
+        value == 0 ||
+        value > std::numeric_limits<size_t>::max()) {
+        throw std::runtime_error("Invalid number of keys.");
+    }
+
+    return static_cast<size_t>(value);
+}
+
+// ------------------------------------------------------------
 // Synthetic dataset
 
 static Dataset generate_data(size_t n, uint64_t seed) {
+    if (n == 0 ||
+        n > std::numeric_limits<size_t>::max() / 2) {
+        throw std::runtime_error("Invalid synthetic dataset size.");
+    }
+
     Dataset data;
 
     data.positive.reserve(n);
@@ -47,6 +79,7 @@ static Dataset generate_data(size_t n, uint64_t seed) {
 
     std::mt19937_64 rng(seed);
     std::unordered_set<uint64_t> used;
+
     used.reserve(n * 2);
 
     while (data.positive.size() < n) {
@@ -91,6 +124,11 @@ static Dataset load_real_data(size_t n, uint64_t seed) {
         throw std::runtime_error(
             "Cannot open dataset: " + path
         );
+    }
+
+    if (n == 0 ||
+        n > std::numeric_limits<size_t>::max() / 2) {
+        throw std::runtime_error("Invalid real dataset size.");
     }
 
     std::vector<uint64_t> domains;
@@ -177,11 +215,13 @@ static Dataset load_real_data(size_t n, uint64_t seed) {
 // Statistics
 
 static double median(std::vector<double> values) {
+    if (values.empty()) {
+        return 0.0;
+    }
+
     std::sort(values.begin(), values.end());
 
     size_t n = values.size();
-
-    if (n == 0) return 0.0;
 
     if (n % 2 == 1) {
         return values[n / 2];
@@ -194,9 +234,11 @@ static double percentile(
     std::vector<double> values,
     double p
 ) {
-    std::sort(values.begin(), values.end());
+    if (values.empty()) {
+        return 0.0;
+    }
 
-    if (values.empty()) return 0.0;
+    std::sort(values.begin(), values.end());
 
     double index = p * (values.size() - 1);
 
@@ -222,6 +264,10 @@ static double measure_lookup(
     const std::vector<uint64_t>& keys,
     Contains contains
 ) {
+    if (keys.empty()) {
+        return 0.0;
+    }
+
     size_t hits = 0;
 
     auto begin = Clock::now();
@@ -232,6 +278,7 @@ static double measure_lookup(
 
     auto end = Clock::now();
 
+    // Keep the result observable outside the timed region.
     g_sink = hits;
 
     double seconds =
@@ -255,6 +302,15 @@ static void benchmark(
     std::ofstream& runs_csv,
     std::ofstream& summary_csv
 ) {
+    if (n == 0 ||
+        data.positive.empty() ||
+        data.negative.empty() ||
+        data.positive.size() != data.negative.size()) {
+        throw std::runtime_error(
+            "Invalid dataset passed to benchmark."
+        );
+    }
+
     std::vector<double> build_times;
     std::vector<double> negative_times;
     std::vector<double> positive_times;
@@ -264,30 +320,44 @@ static void benchmark(
     std::cout << name << "\n";
     std::cout << "========================================\n";
 
+    // --------------------------------------------------------
     // Warm-up build
+
     double warmup_time = 0.0;
     build(warmup_time);
 
     // Warm-up queries
+
     size_t warmup_size = std::min<size_t>(
         10000,
         data.positive.size()
     );
 
     for (size_t i = 0; i < warmup_size; ++i) {
-        g_sink += contains(data.positive[i]);
-        g_sink += contains(data.negative[i]);
+        g_sink += static_cast<size_t>(
+            contains(data.positive[i])
+        );
+
+        g_sink += static_cast<size_t>(
+            contains(data.negative[i])
+        );
     }
 
     bool all_correct = true;
+
+    // --------------------------------------------------------
+    // Repeated benchmark
 
     for (int rep = 0; rep < REPETITIONS; ++rep) {
         double build_time = 0.0;
 
         // Build
+
         build(build_time);
 
-        // Correctness test
+        // ----------------------------------------------------
+        // Correctness test: false negatives
+
         size_t false_negatives = 0;
 
         for (uint64_t key : data.positive) {
@@ -296,27 +366,36 @@ static void benchmark(
             }
         }
 
-        // Negative lookups + false positives
+        // ----------------------------------------------------
+        // Count false positives OUTSIDE timed lookup
+
         size_t false_positives = 0;
+
+        for (uint64_t key : data.negative) {
+            if (contains(key)) {
+                ++false_positives;
+            }
+        }
+
+        // ----------------------------------------------------
+        // Negative lookup measurement
+        // Only contains() is measured.
 
         double negative_ns = measure_lookup(
             data.negative,
-            [&](uint64_t key) {
-                bool result = contains(key);
-
-                if (result) {
-                    ++false_positives;
-                }
-
-                return result;
-            }
+            contains
         );
 
-        // Positive lookups
+        // ----------------------------------------------------
+        // Positive lookup measurement
+
         double positive_ns = measure_lookup(
             data.positive,
             contains
         );
+
+        // ----------------------------------------------------
+        // FPR
 
         double fpr =
             static_cast<double>(false_positives)
@@ -330,6 +409,9 @@ static void benchmark(
         bool correct = (false_negatives == 0);
 
         all_correct &= correct;
+
+        // ----------------------------------------------------
+        // Save run results
 
         runs_csv
             << dataset_name << ","
@@ -353,11 +435,15 @@ static void benchmark(
             << "\n";
     }
 
+    // --------------------------------------------------------
     // Memory
+
     double logical_bits_per_key =
         static_cast<double>(bits()) / n;
 
-    // Summary
+    // --------------------------------------------------------
+    // Summary statistics
+
     double build_median = median(build_times);
     double negative_median = median(negative_times);
     double positive_median = median(positive_times);
@@ -399,6 +485,9 @@ static void benchmark(
         << (all_correct ? "PASS" : "FAIL")
         << "\n";
 
+    // --------------------------------------------------------
+    // Save summary
+
     summary_csv
         << dataset_name << ","
         << n << ","
@@ -426,23 +515,42 @@ int main(int argc, char* argv[]) {
 
         size_t n = 1000000;
 
+        if (argc > 3) {
+            throw std::runtime_error(
+                "Too many command-line arguments."
+            );
+        }
+
         if (argc >= 2) {
             std::string arg = argv[1];
 
             if (arg == "real") {
                 real_mode = true;
 
-                if (argc >= 3) {
-                    n = std::stoull(argv[2]);
+                if (argc == 3) {
+                    n = parse_size(argv[2]);
                 }
             } else {
-                n = std::stoull(argv[1]);
+                if (argc == 3) {
+                    throw std::runtime_error(
+                        "Invalid arguments. Use: ./benchmark_datasketches [n] "
+                        "or ./benchmark_datasketches real [n]"
+                    );
+                }
+
+                n = parse_size(argv[1]);
             }
         }
 
         if (real_mode && n > 500000) {
             throw std::runtime_error(
                 "Real dataset supports maximum 500000 keys."
+            );
+        }
+
+        if (n > std::numeric_limits<size_t>::max() / 2) {
+            throw std::runtime_error(
+                "Requested dataset size is too large."
             );
         }
 
@@ -470,7 +578,9 @@ int main(int argc, char* argv[]) {
         std::cout
             << "Hash functions: " << NUM_HASHES << "\n";
 
+        // ----------------------------------------------------
         // Prepare results directory
+
         std::filesystem::create_directories("results");
 
         std::string runs_path =
@@ -506,7 +616,9 @@ int main(int argc, char* argv[]) {
             << "LogicalBitsPerKey,"
             << "SuccessfulRuns,Correctness\n";
 
+        // ----------------------------------------------------
         // Load dataset
+
         Dataset data = real_mode
             ? load_real_data(n, SEED)
             : generate_data(n, SEED);
@@ -613,8 +725,17 @@ int main(int argc, char* argv[]) {
             summary_csv
         );
 
+        // ----------------------------------------------------
+        // Close CSV files
+
         runs_csv.close();
         summary_csv.close();
+
+        if (!runs_csv || !summary_csv) {
+            throw std::runtime_error(
+                "Error while writing CSV results."
+            );
+        }
 
         std::cout << "\n========================================\n";
         std::cout << "Benchmark completed.\n";

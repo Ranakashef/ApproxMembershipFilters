@@ -1,0 +1,11 @@
+Dataset,Keys,Filter,Run,BuildTimeSeconds,NegativeLookupNs,PositiveLookupNs,FPRPercent,FalseNegatives
+synthetic,1000000,Our_Bloom,1,0.041707121,27.698381,29.483174,0.8145,0
+synthetic,1000000,Our_Bloom,2,0.048540192,53.147472,36.866842,0.8145,0
+synthetic,1000000,Our_Bloom,3,0.058914647,57.540954,46.47,0.8145,0
+synthetic,1000000,Our_Bloom,4,0.044691409,59.924143,29.857972,0.8145,0
+synthetic,1000000,Our_Bloom,5,0.038276035,68.153308,40.800025,0.8145,0
+synthetic,1000000,Apache_DataSketches_Bloom,1,0.105676446,71.984891,154.771036,0.8223,0
+synthetic,1000000,Apache_DataSketches_Bloom,2,0.161157708,124.922064,151.333251,0.8223,0
+synthetic,1000000,Apache_DataSketches_Bloom,3,0.104019553,97.115483,82.567746,0.8223,0
+synthetic,1000000,Apache_DataSketches_Bloom,4,0.133835926,123.800569,146.428072,0.8223,0
+synthetic,1000000,Apache_DataSketches_Bloom,5,0.158839219,114.785208,133.410727,0.8223,0

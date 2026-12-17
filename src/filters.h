@@ -1,4 +1,3 @@
-
 #pragma once
 
 #include <algorithm>
@@ -17,6 +16,8 @@
 namespace flt {
 
 inline int ctz64(uint64_t x) {
+    if (x == 0) return 64;
+
 #ifdef FLT_MSVC
     unsigned long i;
     _BitScanForward64(&i, x);
@@ -46,7 +47,9 @@ inline uint64_t hash64(uint64_t key, uint64_t seed) {
 }
 
 inline uint32_t reduce32(uint32_t x, uint32_t n) {
-    return static_cast<uint32_t>((static_cast<uint64_t>(x) * n) >> 32);
+    return static_cast<uint32_t>(
+        (static_cast<uint64_t>(x) * n) >> 32
+    );
 }
 
 inline uint64_t reduce64(uint64_t x, uint64_t n) {
@@ -55,7 +58,9 @@ inline uint64_t reduce64(uint64_t x, uint64_t n) {
     _umul128(x, n, &hi);
     return hi;
 #else
-    return static_cast<uint64_t>((static_cast<__uint128_t>(x) * n) >> 64);
+    return static_cast<uint64_t>(
+        (static_cast<__uint128_t>(x) * n) >> 64
+    );
 #endif
 }
 
@@ -65,11 +70,14 @@ inline uint64_t rotl64(uint64_t x, int r) {
 
 // -----------------------------------------------------------------------------
 // Bloom filter
+
 class Bloom {
 public:
     Bloom(size_t n, double bits_per_key) {
         if (!(bits_per_key > 0.0) || !std::isfinite(bits_per_key)) {
-            throw std::invalid_argument("Bloom bits_per_key must be positive and finite");
+            throw std::invalid_argument(
+                "Bloom bits_per_key must be positive and finite"
+            );
         }
 
         const long double requested =
@@ -79,14 +87,22 @@ public:
             throw std::length_error("Bloom filter is too large");
         }
 
-        m_ = std::max<uint64_t>(64, static_cast<uint64_t>(requested));
+        m_ = std::max<uint64_t>(
+            64,
+            static_cast<uint64_t>(requested)
+        );
 
         k_ = std::max(
             1,
-            static_cast<int>(std::lround(bits_per_key * 0.6931471805599453))
+            static_cast<int>(
+                std::lround(bits_per_key * 0.6931471805599453)
+            )
         );
 
-        bits_.assign(static_cast<size_t>((m_ + 63) / 64), 0);
+        bits_.assign(
+            static_cast<size_t>((m_ + 63) / 64),
+            0
+        );
     }
 
     void add(uint64_t key) {
@@ -95,7 +111,10 @@ public:
 
         for (int i = 0; i < k_; ++i) {
             const uint64_t pos =
-                reduce64(h1 + static_cast<uint64_t>(i) * h2, m_);
+                reduce64(
+                    h1 + static_cast<uint64_t>(i) * h2,
+                    m_
+                );
 
             bits_[static_cast<size_t>(pos >> 6)] |=
                 1ULL << (pos & 63);
@@ -108,7 +127,10 @@ public:
 
         for (int i = 0; i < k_; ++i) {
             const uint64_t pos =
-                reduce64(h1 + static_cast<uint64_t>(i) * h2, m_);
+                reduce64(
+                    h1 + static_cast<uint64_t>(i) * h2,
+                    m_
+                );
 
             if ((bits_[static_cast<size_t>(pos >> 6)] &
                  (1ULL << (pos & 63))) == 0) {
@@ -367,7 +389,9 @@ public:
     }
 
     bool contains(uint64_t key) const {
-        if (!built_ || fp_.empty()) return false;
+        if (!built_ || n_ == 0 || fp_.empty()) {
+            return false;
+        }
 
         const uint64_t h = hash64(key, seed_);
 
@@ -572,7 +596,9 @@ public:
     }
 
     bool contains(uint64_t key) const {
-        if (!built_ || data_.empty()) return false;
+        if (!built_ || n_ == 0 || data_.empty()) {
+            return false;
+        }
 
         uint64_t c;
         uint32_t start;

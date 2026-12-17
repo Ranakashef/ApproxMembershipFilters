@@ -1,0 +1,5 @@
+Dataset,Keys,Filter,BuildMedian,BuildIQR,NegativeMedian,NegativeIQR,PositiveMedian,PositiveIQR,FPRMedian,FPR_IQR,LogicalBitsPerKey,SuccessfulRuns,Correctness,source_file
+real,100000,Our_Bloom,0.00233309,0.000639197,33.0759,0.398,19.2279,0.54999,0.802,0,10,5,PASS,datasketches_summary.csv
+real,100000,Apache_DataSketches_Bloom,0.0132956,0.00203689,77.7457,23.2759,114.065,28.7999,0.813,0,10,5,PASS,datasketches_summary.csv
+synthetic,1000000,Our_Bloom,0.0446914,0.00683307,57.541,6.77667,36.8668,10.9421,0.8145,0,10,5,PASS,datasketches_summary.csv
+synthetic,1000000,Apache_DataSketches_Bloom,0.133836,0.0531628,114.785,26.6851,146.428,17.9225,0.8223,0,10,5,PASS,datasketches_summary.csv

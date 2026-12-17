@@ -1,8 +1,3 @@
-// test_filters.cpp
-// Repeated benchmark and correctness checks for Bloom, Cuckoo, Xor8 and Ribbon.
-// Build: g++ -O3 -std=c++17 -Wall -Wextra -pedantic test_filters.cpp -o test_filters
-// Run:   ./test_filters [number_of_keys]
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -131,6 +126,10 @@ static double measure_lookup(
     const std::vector<uint64_t>& keys,
     Contains contains
 ) {
+    if (keys.empty()) {
+        return 0.0;
+    }
+
     size_t hits = 0;
 
     const auto begin = Clock::now();
@@ -164,6 +163,18 @@ static bool benchmark_filter(
     const Dataset& data,
     int repetitions
 ) {
+    if (
+        data.positive.empty() ||
+        data.negative.empty() ||
+        repetitions <= 0
+    ) {
+        std::printf(
+            "Invalid benchmark input: empty dataset or invalid repetitions.\n"
+        );
+
+        return false;
+    }
+
     std::vector<double> build_times;
     std::vector<double> negative_times;
     std::vector<double> positive_times;
@@ -218,6 +229,7 @@ static bool benchmark_filter(
             continue;
         }
 
+        // Check false negatives outside the timed lookup measurements.
         size_t false_negatives = 0;
 
         for (uint64_t key : data.positive) {
@@ -226,20 +238,19 @@ static bool benchmark_filter(
             }
         }
 
+        // Count false positives in a separate, untimed pass.
+        // This prevents FP-counting overhead from affecting lookup timing.
         size_t false_positives = 0;
 
-        const double negative_ns = measure_lookup(
-            data.negative,
-            [&](uint64_t key) {
-                const bool result = contains(key);
-
-                if (result) {
-                    ++false_positives;
-                }
-
-                return result;
+        for (uint64_t key : data.negative) {
+            if (contains(key)) {
+                ++false_positives;
             }
-        );
+        }
+
+        // Measure only the contains() operation.
+        const double negative_ns =
+            measure_lookup(data.negative, contains);
 
         const double positive_ns =
             measure_lookup(data.positive, contains);

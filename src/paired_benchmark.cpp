@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cctype>
@@ -10,6 +11,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -20,6 +22,7 @@
 #include "filters.h"
 
 using Clock = std::chrono::steady_clock;
+
 static volatile size_t g_sink = 0;
 
 // ------------------------------------------------------------
@@ -228,6 +231,12 @@ static double measure_lookup(
     const std::vector<uint64_t>& keys,
     Contains contains
 ) {
+    if (keys.empty()) {
+        throw std::runtime_error(
+            "Cannot measure lookup on an empty dataset."
+        );
+    }
+
     size_t hits = 0;
 
     const auto begin = Clock::now();
@@ -239,9 +248,8 @@ static double measure_lookup(
     }
 
     const auto end = Clock::now();
-    g_sink = static_cast<size_t>(g_sink) + hits;
 
-   
+    g_sink = static_cast<size_t>(g_sink) + hits;
 
     return elapsed_seconds(begin, end)
          * 1e9
@@ -324,7 +332,9 @@ static std::vector<FilterRunner> create_filters(
             return (*filter)->allocated_bits();
         };
 
-        const double k = std::round(10.0 * 0.6931471805599453);
+        const double k = std::round(
+            10.0 * 0.6931471805599453
+        );
 
         const double m = std::ceil(
             static_cast<double>(n) * 10.0
@@ -615,6 +625,12 @@ static void run_filter(
 
     runs_csv.flush();
 
+    if (!runs_csv.good()) {
+        throw std::runtime_error(
+            "Failed while writing runs CSV."
+        );
+    }
+
     std::printf(
         "Run %02d | %-8s | build %.5fs | "
         "FPR %.4f%% | neg %.2f ns | pos %.2f ns | PASS\n",
@@ -687,55 +703,99 @@ static void save_summary(
     }
 
     summary_csv.flush();
+
+    if (!summary_csv.good()) {
+        throw std::runtime_error(
+            "Failed while writing summary CSV."
+        );
+    }
 }
 
 // ------------------------------------------------------------
 // Main
 
 int main(int argc, char* argv[]) {
-    bool real_mode = false;
-    size_t n = 100000;
-
-    if (argc >= 2) {
-        if (std::string(argv[1]) == "real") {
-            real_mode = true;
-
-            if (argc >= 3) {
-                n = std::stoull(argv[2]);
-            }
-
-            if (argc > 3 || n > 500000) {
-                std::fprintf(
-                    stderr,
-                    "Usage: %s [number_of_keys] | %s real [number_of_keys]\n",
-                    argv[0],
-                    argv[0]
-                );
-                return 1;
-            }
-        } else {
-            if (argc != 2) {
-                std::fprintf(stderr, "Invalid arguments.\n");
-                return 1;
-            }
-
-            n = std::stoull(argv[1]);
-        }
-    }
-
-    if (n == 0) {
-        std::fprintf(stderr, "Number of keys must be positive.\n");
-        return 1;
-    }
-
-    constexpr int repetitions = 15;
-    constexpr uint64_t data_seed = 42;
-    constexpr uint64_t order_seed = 2026;
-
-    const std::string dataset_name =
-        real_mode ? "real" : "synthetic";
-
     try {
+        bool real_mode = false;
+        size_t n = 100000;
+
+        if (argc > 3) {
+            throw std::runtime_error(
+                "Too many command-line arguments."
+            );
+        }
+
+        auto parse_size = [](const char* text) -> size_t {
+            if (
+                text == nullptr ||
+                text[0] == '\0' ||
+                text[0] == '-'
+            ) {
+                throw std::runtime_error(
+                    "Invalid number of keys."
+                );
+            }
+
+            char* end = nullptr;
+            errno = 0;
+
+            unsigned long long value =
+                std::strtoull(text, &end, 10);
+
+            if (
+                errno == ERANGE ||
+                end == text ||
+                *end != '\0' ||
+                value == 0 ||
+                value > std::numeric_limits<size_t>::max()
+            ) {
+                throw std::runtime_error(
+                    "Invalid number of keys."
+                );
+            }
+
+            return static_cast<size_t>(value);
+        };
+
+        if (argc >= 2) {
+            if (std::string(argv[1]) == "real") {
+                real_mode = true;
+
+                if (argc == 3) {
+                    n = parse_size(argv[2]);
+                }
+
+                if (n > 500000) {
+                    throw std::runtime_error(
+                        "Real dataset supports maximum 500000 keys."
+                    );
+                }
+            } else {
+                if (argc != 2) {
+                    throw std::runtime_error(
+                        "Invalid command-line arguments."
+                    );
+                }
+
+                n = parse_size(argv[1]);
+            }
+        }
+
+        if (
+            n > std::numeric_limits<size_t>::max() / 2
+        ) {
+            throw std::runtime_error(
+                "Requested dataset size is too large."
+            );
+        }
+
+        constexpr int repetitions = 15;
+        constexpr uint64_t data_seed = 42;
+        constexpr uint64_t order_seed = 2026;
+
+        const std::string dataset_name =
+            real_mode ? "real" : "synthetic";
+
         std::filesystem::create_directories("results");
 
         const std::string runs_path =
@@ -786,6 +846,17 @@ int main(int argc, char* argv[]) {
         Dataset data = real_mode
             ? load_real_data(n, data_seed)
             : generate_data(n, data_seed);
+
+        if (
+            data.positive.empty() ||
+            data.negative.empty() ||
+            data.positive.size() != data.negative.size()
+        ) {
+            throw std::runtime_error(
+                "Invalid dataset: positive and negative keys "
+                "must be non-empty and have equal sizes."
+            );
+        }
 
         std::printf(
             "Positive keys: %zu | Negative keys: %zu\n\n",

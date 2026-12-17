@@ -1,0 +1,5 @@
+family,allocated_bits_per_key,fpr_percent
+Bloom,12.0,0.3295
+Cuckoo,16.66944,0.052000000000000005
+Ribbon,8.61184,0.4565
+Xor8,9.853200000000001,0.4105
